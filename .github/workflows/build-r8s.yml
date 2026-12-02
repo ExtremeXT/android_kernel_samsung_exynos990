@@ -1,0 +1,68 @@
+
+name: ExtremeKernel S20 FE r8s
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build r8s with KernelSU
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout kernel and submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc bison build-essential \
+            curl flex git \
+            libelf-dev libssl-dev \
+            libncurses-dev libarchive-tools \
+            pahole python3 rsync \
+            cpio zip unzip \
+            device-tree-compiler \
+            gcc g++ make perl \
+            wget
+
+      - name: Check build environment
+        run: |
+          uname -m
+          df -h
+          git submodule status
+          test -f toolchain/neutron_18/bin/clang-18
+
+      - name: Build ExtremeKernel r8s with KernelSU
+        run: |
+          chmod +x build.sh
+          ./build.sh -m r8s -k y -c n
+
+      - name: Verify build output
+        run: |
+          echo "=== ZIP FILES ==="
+          find build/out/r8s -maxdepth 1 -name "*.zip" -type f
+          echo "=== BOOT IMAGE ==="
+          ls -lh build/out/r8s/boot.img
+          echo "=== DTBO IMAGE ==="
+          ls -lh build/out/r8s/dtbo.img
+          test -n "$(find build/out/r8s -maxdepth 1 -name '*.zip' -type f)"
+
+      - name: Upload flashable kernel ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: ExtremeKernel-r8s-KernelSU
+          path: |
+            build/out/r8s/*.zip
+            build/out/r8s/boot.img
+            build/out/r8s/dtbo.img
+          if-no-files-found: error
+          retention-days: 7
